@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import moment from "moment";
-import { Input, Button, Checkbox, Skeleton, Badge, ScrollArea } from "@/components/ui";
+import { Input, Button, Checkbox, Skeleton, Badge, ScrollArea, Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui";
 import { motion, AnimatePresence } from "framer-motion";
 import { useGetData } from "../api/queries";
 import { useDebounce } from "../hooks/useDebounce";
 import { 
     Star, RefreshCw, Menu, Inbox, Search, Filter, Mail, Send, Trash2, Tag, 
-    ChevronLeft, ChevronRight, AlertCircle, X, FileText, Calendar
+    ChevronLeft, ChevronRight, AlertCircle, X, FileText, Calendar, Paperclip, MailOpen
 } from "lucide-react";
 import NetworkError from "../components/NetworkError";
 import Main from "../layout/Main";
@@ -21,6 +21,29 @@ const EmailSkeleton = () => (
             <Skeleton className="h-3 w-full max-w-md" />
         </div>
         <Skeleton className="h-3 w-16" />
+    </div>
+);
+
+// Email Detail Skeleton
+const EmailDetailSkeleton = () => (
+    <div className="space-y-6 p-6">
+        <div className="space-y-4">
+            <Skeleton className="h-8 w-3/4" />
+            <div className="flex items-center gap-3">
+                <Skeleton className="h-10 w-10 rounded-full" />
+                <div className="flex-1 space-y-2">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-3 w-32" />
+                </div>
+            </div>
+        </div>
+        <div className="space-y-3">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-5/6" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-4/5" />
+        </div>
     </div>
 );
 
@@ -49,6 +72,12 @@ const EmptyState = ({ type = 'default', onClearFilters }) => {
             title: 'All caught up!',
             description: "You've read all your emails. Great job staying organized!",
             action: null
+        },
+        notFound: {
+            icon: MailOpen,
+            title: 'Email not found',
+            description: 'This email may have been deleted or moved.',
+            action: null
         }
     };
 
@@ -75,6 +104,158 @@ const EmptyState = ({ type = 'default', onClearFilters }) => {
     );
 };
 
+// Email Viewer Component
+const EmailViewer = ({ emailId, isOpen, onClose }) => {
+    const { data, isLoading, error } = useGetData(
+        `/emails/${emailId}`,
+        ['email', emailId],
+        { enabled: isOpen && !!emailId }
+    );
+
+    const email = data?.data;
+
+    return (
+        <AnimatePresence mode="wait">
+            {isOpen && (
+                <motion.div
+                    key={emailId}
+                    initial={{ opacity: 0, x: 24 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 24 }}
+                    transition={{ duration: 0.25, ease: "easeOut" }}
+                    className="space-y-6"
+                >
+                    <Sheet open={isOpen} onOpenChange={onClose}>
+                        <SheetContent
+                            side="right"
+                            className="
+                                w-full sm:max-w-lg overflow-y-auto
+                                animate-in fade-in-0 slide-in-from-bottom-2
+                                data-[state=open]:animate-in
+                                data-[state=open]:slide-in-from-right
+                                data-[state=closed]:animate-out
+                                data-[state=closed]:slide-out-to-right
+                                data-[state=open]:duration-300
+                                data-[state=closed]:duration-200
+                            "
+                        >
+                            {isLoading ? (
+                                <EmailDetailSkeleton />
+                            ) : error || !email ? (
+                                <div className="flex flex-col items-center justify-center h-full">
+                                    <EmptyState type="notFound" />
+                                </div>
+                            ) : (
+                                <div className="space-y-6">
+                                    <SheetHeader>
+                                        <SheetTitle className="text-xl font-semibold pr-8">
+                                            {email.subject}
+                                        </SheetTitle>
+                                    </SheetHeader>
+
+                                    <div className="space-y-4">
+                                        {/* Sender Info */}
+                                        <div className="flex items-start gap-4 pb-4 border-b border-gray-200">
+                                            <div className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0">
+                                                <span className="text-blue-600 font-semibold text-lg">
+                                                    {email.from?.charAt(0).toUpperCase()}
+                                                </span>
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <div className="flex items-center justify-between mb-1">
+                                                    <p className="font-semibold text-gray-900">{email.from}</p>
+                                                    <div className="flex items-center gap-2">
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="h-8 w-8"
+                                                        >
+                                                            <Star
+                                                                size={18}
+                                                                className={`transition-colors ${
+                                                                    email.isStarred
+                                                                        ? "fill-yellow-400 text-yellow-400"
+                                                                        : "text-gray-400 hover:text-yellow-400"
+                                                                }`}
+                                                            />
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                                <p className="text-sm text-gray-600 mb-1">
+                                                    to: {email.to || 'me'}
+                                                </p>
+                                                <p className="text-xs text-gray-500">
+                                                    {moment(email.timestamp).format('MMMM D, YYYY [at] h:mm A')}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        {/* Email Body */}
+                                        <div className="prose max-w-none">
+                                            <div 
+                                                className="text-gray-800 leading-relaxed whitespace-pre-wrap"
+                                                dangerouslySetInnerHTML={{ 
+                                                    __html: email.body || email.content || 'No content available.' 
+                                                }}
+                                            />
+                                        </div>
+
+                                        {/* Attachments */}
+                                        {email.attachments && email.attachments.length > 0 && (
+                                            <div className="pt-4 border-t border-gray-200">
+                                                <h3 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                                                    <Paperclip size={16} />
+                                                    Attachments ({email.attachments.length})
+                                                </h3>
+                                                <div className="space-y-2">
+                                                    {email.attachments.map((attachment, idx) => (
+                                                        <div 
+                                                            key={idx}
+                                                            className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer"
+                                                        >
+                                                            <FileText size={20} className="text-gray-500" />
+                                                            <div className="flex-1 min-w-0">
+                                                                <p className="text-sm font-medium text-gray-900 truncate">
+                                                                    {attachment.name || `Attachment ${idx + 1}`}
+                                                                </p>
+                                                                {attachment.size && (
+                                                                    <p className="text-xs text-gray-500">
+                                                                        {(attachment.size / 1024).toFixed(2)} KB
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* Action Buttons */}
+                                        <div className="flex flex-wrap gap-2 pt-4 border-t border-gray-200">
+                                            <Button variant="default" className="flex-1 sm:flex-none">
+                                                Reply
+                                            </Button>
+                                            <Button variant="outline" className="flex-1 sm:flex-none">
+                                                Reply All
+                                            </Button>
+                                            <Button variant="outline" className="flex-1 sm:flex-none">
+                                                Forward
+                                            </Button>
+                                            <Button variant="outline" size="icon" className="text-red-600 hover:text-red-700">
+                                                <Trash2 size={18} />
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </SheetContent>
+                    </Sheet>
+                </motion.div>
+            )}
+        </AnimatePresence>
+    );
+};
+
 const DataTable = () => {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(15);
@@ -86,6 +267,8 @@ const DataTable = () => {
     const [showFilters, setShowFilters] = useState(false);
     const [emailSidebarOpen, setEmailSidebarOpen] = useState(false);
     const [selectedEmails, setSelectedEmails] = useState([]);
+    const [selectedEmailId, setSelectedEmailId] = useState(null);
+    const [isEmailViewerOpen, setIsEmailViewerOpen] = useState(false);
 
     const debouncedSearch = useDebounce(search, 500);
 
@@ -160,6 +343,16 @@ const DataTable = () => {
     const changeView = (newView) => {
         setView(newView);
         setPage(1);
+    };
+
+    const handleEmailClick = (emailId) => {
+        setSelectedEmailId(emailId);
+        setIsEmailViewerOpen(true);
+    };
+
+    const handleCloseEmailViewer = () => {
+        setIsEmailViewerOpen(false);
+        setSelectedEmailId(null);
     };
 
     if (error) {
@@ -489,6 +682,7 @@ const DataTable = () => {
                                             className={`flex items-center gap-3 sm:gap-4 px-4 lg:px-6 py-4 border-b border-gray-200 cursor-pointer transition-colors ${
                                                 !email.isRead ? "bg-blue-50/30" : ""
                                             }`}
+                                            onClick={() => handleEmailClick(email.id)}
                                         >
                                             <Checkbox
                                                 checked={selectedEmails.includes(email.id)}
@@ -529,7 +723,7 @@ const DataTable = () => {
 
                                             <div className="flex items-center gap-2 flex-shrink-0 pr-4">
                                                 {email?.hasAttachments && (
-                                                    <div className="w-2 h-2 bg-gray-400 rounded-full" />
+                                                    <Paperclip size={16} className="text-gray-400" />
                                                 )}
                                                 <span className="text-xs text-gray-600 font-semibold w-16 text-right hidden sm:block">
                                                     {moment(email?.timestamp).fromNow()}
@@ -548,8 +742,15 @@ const DataTable = () => {
                     </ScrollArea>
                 </div>
             </div>
+
+            {/* Email Viewer Sheet */}
+            <EmailViewer
+                emailId={selectedEmailId}
+                isOpen={isEmailViewerOpen}
+                onClose={handleCloseEmailViewer}
+            />
         </Main>
     );
-};
+}
 
 export { DataTable };
